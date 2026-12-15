@@ -221,6 +221,18 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 };
 
+// The display's name for each layer
+const char *am34_layer_name(uint8_t layer) {
+  switch (layer) {
+    case _QWERTY: return "QWERTY";
+    case _ARROWS: return "Arrows";
+    case _SYM:    return "Symbols";
+    case _NUMPAD: return "Numpad";
+    case _RECT:   return "Rectangle";
+    default:      return "";
+  }
+}
+
 // Combos
 enum combos {
   DEL_BSPC_CAPSLOCK

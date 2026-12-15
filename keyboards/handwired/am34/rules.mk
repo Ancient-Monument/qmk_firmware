@@ -11,6 +11,10 @@ SRC += drivers/sensors/cirque_pinnacle.c
 # cirque_pinnacle.c calls into the gestures file; am34.c does its own taps.
 SRC += drivers/sensors/cirque_pinnacle_gestures.c
 
+# The display, an ST7789: display.c, with its font in graphics/.
+QUANTUM_PAINTER_ENABLE = yes
+QUANTUM_PAINTER_DRIVERS += st7789_spi
+SRC += display.c graphics/hack48.qff.c
 # A build that prints what each trackpad answers to QMK's console (am34.c):
 #   qmk compile -kb handwired/am34 -km default -e AM34_PAD_DIAGNOSTICS=yes
 ifeq ($(strip $(AM34_PAD_DIAGNOSTICS)), yes)

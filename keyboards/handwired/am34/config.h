@@ -37,3 +37,23 @@
 
 // The Pinnacle produces data every 10 ms.
 #define POINTING_DEVICE_TASK_THROTTLE_MS 10
+
+// The display (display.c): an ST7789 on the same SPI bus, with pins of its own.
+#define AM34_DISPLAY_CS_PIN D5
+#define AM34_DISPLAY_DC_PIN B7
+#define AM34_DISPLAY_RST_PIN F0
+#define AM34_DISPLAY_BL_PIN D7 // backlight
+
+// It lies on its side, so it is turned a quarter turn into landscape. Which
+// way round is a guess: if the text is upside down, use QP_ROTATION_270.
+#define AM34_DISPLAY_ROTATION QP_ROTATION_90
+
+// SPI clock: 125 MHz divided by this. 8 is about 15.6 MHz, kept low for the
+// hand wiring; the ST7789 takes up to about 62 MHz. Mode 0, as the pads'
+// clock idles low too.
+#define AM34_DISPLAY_SPI_DIVISOR 8
+#define AM34_DISPLAY_SPI_MODE 0
+
+// Keep the display on: Quantum Painter otherwise turns it off after 30 s
+// without a key press.
+#define QUANTUM_PAINTER_DISPLAY_TIMEOUT 0

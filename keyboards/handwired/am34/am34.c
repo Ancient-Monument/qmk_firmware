@@ -9,7 +9,7 @@
 // The right pad moves the cursor and the left pad scrolls. A tap on the right
 // pad is a left click, and on the left pad a right click.
 
-#include "quantum.h"
+#include "am34.h"
 #include "spi_master.h"
 #include "drivers/sensors/cirque_pinnacle.h"
 
@@ -195,7 +195,7 @@ report_mouse_t pointing_device_driver_get_report(report_mouse_t mouse_report) {
 // gives chip ID 0x07 and version 0x9D. Build with
 // `qmk compile -kb handwired/am34 -km default -e AM34_PAD_DIAGNOSTICS=yes`
 // and read it with `qmk console`.
-void housekeeping_task_kb(void) {
+static void pad_diagnostics_task(void) {
     static uint32_t last;
     if (timer_elapsed32(last) < 2000) {
         return;
@@ -212,6 +212,13 @@ void housekeeping_task_kb(void) {
     uprintf("am34: pointing device status %d (3 is running)\n", pointing_device_get_status());
 }
 #endif
+
+void housekeeping_task_kb(void) {
+#ifdef AM34_PAD_DIAGNOSTICS
+    pad_diagnostics_task();
+#endif
+    am34_display_task();
+}
 
 // The CPI is the cursor pad's.
 uint16_t pointing_device_driver_get_cpi(void) {
