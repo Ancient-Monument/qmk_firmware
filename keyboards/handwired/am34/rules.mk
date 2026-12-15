@@ -8,6 +8,7 @@ POINTING_DEVICE_ENABLE = yes
 POINTING_DEVICE_DRIVER = custom
 SPI_DRIVER_REQUIRED = yes
 SRC += drivers/sensors/cirque_pinnacle.c
+# cirque_pinnacle.c calls into the gestures file; am34.c does its own taps.
 SRC += drivers/sensors/cirque_pinnacle_gestures.c
 
 # A build that prints what each trackpad answers to QMK's console (am34.c):

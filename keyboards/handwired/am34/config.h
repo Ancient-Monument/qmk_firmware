@@ -20,11 +20,20 @@
 #define AM34_RIGHT_PAD_ROTATION 0
 #define AM34_LEFT_PAD_ROTATION 0
 
-// Left pad: pad counts per scroll step. A larger number scrolls more slowly.
-#define AM34_SCROLL_DIVISOR 16
+// Counts across each pad: a larger number moves the cursor faster, or scrolls
+// further. QMK's Cirque default is 1024.
+#define AM34_CURSOR_SCALE 1536
+#define AM34_SCROLL_SCALE 1024
 
-// A tap on the right pad clicks the left mouse button.
-#define CIRQUE_PINNACLE_TAP_ENABLE
+// Left pad: counts per scroll step. A larger number scrolls less far.
+#define AM34_SCROLL_DIVISOR 32
+
+// A touch shorter than this, in ms, that moves no further than AM34_TAP_TRAVEL
+// in the pad's own units, is a tap: a left click on the right pad, a right
+// click on the left pad. The pad's x runs over about 1800 units, so 100 is
+// estimated at about 2 mm.
+#define AM34_TAP_TERM 200
+#define AM34_TAP_TRAVEL 100
 
 // The Pinnacle produces data every 10 ms.
 #define POINTING_DEVICE_TASK_THROTTLE_MS 10

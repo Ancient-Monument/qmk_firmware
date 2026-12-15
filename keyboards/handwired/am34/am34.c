@@ -6,12 +6,12 @@
 // is for split keyboards, so this is a custom pointing-device driver: it reuses
 // QMK's Cirque code (cirque_pinnacle.c) for each pad's setup and readings, and
 // supplies that code's register access with a select pin it can switch.
-// The right pad moves the cursor, and a tap on it clicks. The left pad scrolls.
+// The right pad moves the cursor and the left pad scrolls. A tap on the right
+// pad is a left click, and on the left pad a right click.
 
 #include "quantum.h"
 #include "spi_master.h"
 #include "drivers/sensors/cirque_pinnacle.h"
-#include "drivers/sensors/cirque_pinnacle_gestures.h"
 
 // QMK's Cirque SPI settings, which cirque_pinnacle.h defines only for its own
 // SPI driver.
@@ -26,17 +26,21 @@
 
 typedef struct {
     pin_t    cs;
-    uint16_t rotation; // degrees clockwise on screen
-    bool     ok;       // set up and answering
-    bool     touching; // x and y hold the last position of a touch
-    uint16_t x, y;
+    uint16_t rotation;    // degrees clockwise on screen
+    uint16_t scale;       // counts across the pad, for cirque_pinnacle_scale_data
+    bool     ok;          // set up and answering
+    bool     touching;    // the fields below describe the current touch
+    uint16_t x, y;        // last position, scaled
+    uint16_t raw_x, raw_y; // last position, in the pad's own units
+    uint16_t touch_start; // timer_read() when the touch began
+    uint16_t travel;      // distance moved since then, in the pad's own units
 } pad_t;
 
 enum { RIGHT_PAD, LEFT_PAD };
 
 static pad_t pads[] = {
-    [RIGHT_PAD] = {.cs = AM34_RIGHT_PAD_CS_PIN, .rotation = AM34_RIGHT_PAD_ROTATION},
-    [LEFT_PAD]  = {.cs = AM34_LEFT_PAD_CS_PIN, .rotation = AM34_LEFT_PAD_ROTATION},
+    [RIGHT_PAD] = {.cs = AM34_RIGHT_PAD_CS_PIN, .rotation = AM34_RIGHT_PAD_ROTATION, .scale = AM34_CURSOR_SCALE},
+    [LEFT_PAD]  = {.cs = AM34_LEFT_PAD_CS_PIN, .rotation = AM34_LEFT_PAD_ROTATION, .scale = AM34_SCROLL_SCALE},
 };
 
 // The pad that RAP_ReadBytes and RAP_Write talk to.
@@ -110,47 +114,68 @@ static void rotate(const pad_t *pad, int16_t *dx, int16_t *dy) {
     }
 }
 
-// Reads one pad. Returns false when it had no new data; otherwise fills in its
-// reading and the movement since its last reading in the same touch.
-static bool read_pad(pad_t *pad, pinnacle_data_t *data, int16_t *dx, int16_t *dy) {
+static uint16_t distance(uint16_t a, uint16_t b) {
+    return a > b ? a - b : b - a;
+}
+
+// Reads one pad. Returns false when it had no new data. Otherwise gives the
+// movement since its last reading in the same touch, and whether the touch
+// just ended as a tap: shorter than AM34_TAP_TERM and moving no further than
+// AM34_TAP_TRAVEL.
+static bool read_pad(pad_t *pad, int16_t *dx, int16_t *dy, bool *tapped) {
     *dx = *dy = 0;
-    pad_cs = pad->cs;
-    *data  = cirque_pinnacle_read_data();
-    if (!data->valid) {
+    *tapped   = false;
+    pad_cs    = pad->cs;
+    pinnacle_data_t data = cirque_pinnacle_read_data();
+    if (!data.valid) {
         return false;
     }
-    if (!data->touchDown) {
+    if (!data.touchDown) {
+        *tapped       = pad->touching && timer_elapsed(pad->touch_start) < AM34_TAP_TERM && pad->travel <= AM34_TAP_TRAVEL;
         pad->touching = false;
         return true;
     }
-    uint16_t scale = cirque_pinnacle_get_scale();
-    cirque_pinnacle_scale_data(data, scale, scale);
+    uint16_t raw_x = data.xValue, raw_y = data.yValue;
+    cirque_pinnacle_scale_data(&data, pad->scale, pad->scale);
     if (pad->touching) {
-        *dx = (int16_t)(data->xValue - pad->x);
-        *dy = (int16_t)(data->yValue - pad->y);
+        *dx = (int16_t)(data.xValue - pad->x);
+        *dy = (int16_t)(data.yValue - pad->y);
         rotate(pad, dx, dy);
+        uint32_t travel = (uint32_t)pad->travel + distance(raw_x, pad->raw_x) + distance(raw_y, pad->raw_y);
+        pad->travel     = travel > UINT16_MAX ? UINT16_MAX : travel;
+    } else {
+        pad->touch_start = timer_read();
+        pad->travel      = 0;
     }
-    pad->x        = data->xValue;
-    pad->y        = data->yValue;
+    pad->x        = data.xValue;
+    pad->y        = data.yValue;
+    pad->raw_x    = raw_x;
+    pad->raw_y    = raw_y;
     pad->touching = true;
     return true;
 }
 
 report_mouse_t pointing_device_driver_get_report(report_mouse_t mouse_report) {
-    pinnacle_data_t data;
-    int16_t         dx, dy;
+    int16_t dx, dy;
+    bool    tapped;
 
     // Release the click a tap pressed on the previous report.
     mouse_report.buttons = pointing_device_handle_buttons(mouse_report.buttons, false, POINTING_DEVICE_BUTTON1);
+    mouse_report.buttons = pointing_device_handle_buttons(mouse_report.buttons, false, POINTING_DEVICE_BUTTON2);
 
-    if (pads[RIGHT_PAD].ok && read_pad(&pads[RIGHT_PAD], &data, &dx, &dy)) {
-        cirque_pinnacle_gestures(&mouse_report, data); // tap to click
+    if (pads[RIGHT_PAD].ok && read_pad(&pads[RIGHT_PAD], &dx, &dy, &tapped)) {
         mouse_report.x = CONSTRAIN_HID_XY(dx);
         mouse_report.y = CONSTRAIN_HID_XY(dy);
+        if (tapped) {
+            mouse_report.buttons = pointing_device_handle_buttons(mouse_report.buttons, true, POINTING_DEVICE_BUTTON1);
+        }
     }
 
     static int16_t scroll_h, scroll_v; // pad counts not yet sent as a step
-    if (pads[LEFT_PAD].ok && read_pad(&pads[LEFT_PAD], &data, &dx, &dy)) {
+    if (pads[LEFT_PAD].ok && read_pad(&pads[LEFT_PAD], &dx, &dy, &tapped)) {
+        if (tapped) {
+            mouse_report.buttons = pointing_device_handle_buttons(mouse_report.buttons, true, POINTING_DEVICE_BUTTON2);
+        }
         if (!pads[LEFT_PAD].touching) {
             scroll_h = scroll_v = 0;
         }
@@ -188,10 +213,11 @@ void housekeeping_task_kb(void) {
 }
 #endif
 
+// The CPI is the cursor pad's.
 uint16_t pointing_device_driver_get_cpi(void) {
-    return cirque_pinnacle_get_cpi();
+    return CIRQUE_PINNACLE_PX_TO_INCH(pads[RIGHT_PAD].scale);
 }
 
 void pointing_device_driver_set_cpi(uint16_t cpi) {
-    cirque_pinnacle_set_cpi(cpi);
+    pads[RIGHT_PAD].scale = CIRQUE_PINNACLE_INCH_TO_PX(cpi);
 }
