@@ -26,7 +26,7 @@
 #define AM34_SCROLL_SCALE 1024
 
 // Left pad: counts per scroll step. A larger number scrolls less far.
-#define AM34_SCROLL_DIVISOR 32
+#define AM34_SCROLL_DIVISOR 64
 
 // A touch shorter than this, in ms, that moves no further than AM34_TAP_TRAVEL
 // in the pad's own units, is a tap: a left click on the right pad, a right
