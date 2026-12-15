@@ -9,3 +9,10 @@ POINTING_DEVICE_DRIVER = custom
 SPI_DRIVER_REQUIRED = yes
 SRC += drivers/sensors/cirque_pinnacle.c
 SRC += drivers/sensors/cirque_pinnacle_gestures.c
+
+# A build that prints what each trackpad answers to QMK's console (am34.c):
+#   qmk compile -kb handwired/am34 -km default -e AM34_PAD_DIAGNOSTICS=yes
+ifeq ($(strip $(AM34_PAD_DIAGNOSTICS)), yes)
+    CONSOLE_ENABLE = yes
+    OPT_DEFS += -DAM34_PAD_DIAGNOSTICS
+endif

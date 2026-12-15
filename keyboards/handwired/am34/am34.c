@@ -155,7 +155,7 @@ report_mouse_t pointing_device_driver_get_report(report_mouse_t mouse_report) {
             scroll_h = scroll_v = 0;
         }
         scroll_h += dx;
-        scroll_v -= dy; // finger up the pad scrolls up
+        scroll_v += dy; // finger down the pad sends wheel up (Ross, 2026-12-15)
         mouse_report.h = CONSTRAIN_HID(scroll_h / AM34_SCROLL_DIVISOR);
         mouse_report.v = CONSTRAIN_HID(scroll_v / AM34_SCROLL_DIVISOR);
         scroll_h -= mouse_report.h * AM34_SCROLL_DIVISOR;
@@ -164,6 +164,29 @@ report_mouse_t pointing_device_driver_get_report(report_mouse_t mouse_report) {
 
     return mouse_report;
 }
+
+#ifdef AM34_PAD_DIAGNOSTICS
+// Every two seconds, prints to QMK's console what each pad answers. A Pinnacle
+// gives chip ID 0x07 and version 0x9D. Build with
+// `qmk compile -kb handwired/am34 -km default -e AM34_PAD_DIAGNOSTICS=yes`
+// and read it with `qmk console`.
+void housekeeping_task_kb(void) {
+    static uint32_t last;
+    if (timer_elapsed32(last) < 2000) {
+        return;
+    }
+    last = timer_read32();
+    for (uint8_t i = 0; i < ARRAY_SIZE(pads); i++) {
+        uint8_t id[2] = {0}, status = 0, feed = 0;
+        pad_cs        = pads[i].cs;
+        RAP_ReadBytes(HOSTREG__CHIPID, id, 2);
+        RAP_ReadBytes(HOSTREG__STATUS1, &status, 1);
+        RAP_ReadBytes(HOSTREG__FEEDCONFIG1, &feed, 1);
+        uprintf("am34: %s pad: started %s, chip id 0x%02X, version 0x%02X, status1 0x%02X, feedconfig1 0x%02X\n", i == RIGHT_PAD ? "right" : "left", pads[i].ok ? "yes" : "no", id[0], id[1], status, feed);
+    }
+    uprintf("am34: pointing device status %d (3 is running)\n", pointing_device_get_status());
+}
+#endif
 
 uint16_t pointing_device_driver_get_cpi(void) {
     return cirque_pinnacle_get_cpi();
