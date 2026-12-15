@@ -21,3 +21,10 @@ ifeq ($(strip $(AM34_PAD_DIAGNOSTICS)), yes)
     CONSOLE_ENABLE = yes
     OPT_DEFS += -DAM34_PAD_DIAGNOSTICS
 endif
+# A build that fills the display with solid colours and prints how its setup
+# went to QMK's console (display.c):
+#   qmk compile -kb handwired/am34 -km default -e AM34_DISPLAY_DIAGNOSTICS=yes
+ifeq ($(strip $(AM34_DISPLAY_DIAGNOSTICS)), yes)
+    CONSOLE_ENABLE = yes
+    OPT_DEFS += -DAM34_DISPLAY_DIAGNOSTICS
+endif

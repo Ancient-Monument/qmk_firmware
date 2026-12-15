@@ -20,6 +20,9 @@
 static painter_device_t      display;
 static painter_font_handle_t font;
 static bool                  display_ok;
+#ifdef AM34_DISPLAY_DIAGNOSTICS
+static bool display_made, font_loaded, display_started;
+#endif
 
 __attribute__((weak)) const char *am34_layer_name(uint8_t layer) {
     static char name[sizeof("Layer 255")];
@@ -43,7 +46,14 @@ void keyboard_post_init_kb(void) {
 
     display = qp_st7789_make_spi_device(DISPLAY_WIDTH, DISPLAY_HEIGHT, AM34_DISPLAY_CS_PIN, AM34_DISPLAY_DC_PIN, AM34_DISPLAY_RST_PIN, AM34_DISPLAY_SPI_DIVISOR, AM34_DISPLAY_SPI_MODE);
     font    = qp_load_font_mem(font_hack48);
+#ifdef AM34_DISPLAY_DIAGNOSTICS
+    display_made    = display != NULL;
+    font_loaded     = font != NULL;
+    display_started = display && qp_init(display, AM34_DISPLAY_ROTATION);
+    if (display_started) {
+#else
     if (display && font && qp_init(display, AM34_DISPLAY_ROTATION)) {
+#endif
         if (AM34_DISPLAY_ROTATION == QP_ROTATION_90 || AM34_DISPLAY_ROTATION == QP_ROTATION_270) {
             qp_set_viewport_offsets(display, 0, DISPLAY_OFFSET);
         } else {
@@ -58,6 +68,35 @@ void keyboard_post_init_kb(void) {
 // Redraws the layer's name when the highest active layer changes. Drawing
 // happens here, in the main loop, not when the layer changes, so the keys
 // that change layers are not held up by the display.
+#ifdef AM34_DISPLAY_DIAGNOSTICS
+// Every second, fills the whole screen with the next of red, green, blue and
+// white, with no font and no offsets involved, and prints to QMK's console
+// how the display's setup went. The panel sends nothing back, so the firmware
+// cannot see whether it is drawing: only the screen shows that. Build with
+// `qmk compile -kb handwired/am34 -km default -e AM34_DISPLAY_DIAGNOSTICS=yes`
+// and read it with `qmk console`.
+void am34_display_task(void) {
+    static uint32_t last;
+    static uint8_t  step;
+    if (timer_elapsed32(last) < 1000) {
+        return;
+    }
+    last = timer_read32();
+    static const char *names[] = {"red", "green", "blue", "white"};
+    uprintf("am34: display made %s, font loaded %s, started %s; filling %s\n", display_made ? "yes" : "no", font_loaded ? "yes" : "no", display_started ? "yes" : "no", names[step]);
+    if (display_ok) {
+        uint16_t w = qp_get_width(display), h = qp_get_height(display);
+        switch (step) {
+            case 0: qp_rect(display, 0, 0, w - 1, h - 1, HSV_RED, true); break;
+            case 1: qp_rect(display, 0, 0, w - 1, h - 1, HSV_GREEN, true); break;
+            case 2: qp_rect(display, 0, 0, w - 1, h - 1, HSV_BLUE, true); break;
+            default: qp_rect(display, 0, 0, w - 1, h - 1, HSV_WHITE, true); break;
+        }
+        qp_flush(display);
+    }
+    step = (step + 1) % 4;
+}
+#else
 void am34_display_task(void) {
     static bool    drawn;
     static uint8_t shown;
@@ -81,3 +120,4 @@ void am34_display_task(void) {
     qp_drawtext_recolor(display, x, y, font, name, HSV_WHITE, HSV_BLACK);
     qp_flush(display);
 }
+#endif
